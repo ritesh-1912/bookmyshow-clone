@@ -1,6 +1,6 @@
 # BookMyShow Clone
 
-A full-stack clone of [BookMyShow](https://www.bookmyshow.com/) — India's largest ticket booking platform for movies, plays, and live events. Browse movies, view details, and make payments with Razorpay integration.
+A full-stack clone of [BookMyShow](https://www.bookmyshow.com/) — India's largest ticket booking platform for movies, plays, and live events. Browse movies, view details, and make payments with Razorpay API integration within the application.
 
 **Live Demo:** [bookmyshow-clone-rust.vercel.app](https://bookmyshow-clone-rust.vercel.app)
 

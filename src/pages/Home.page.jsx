@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+import { fetchMovieData } from '../components/config.js';
 
 //Layout HOC
 import DefaultlayoutHOC from '../layouts/Default.layout.jsx';
@@ -15,27 +15,24 @@ const HomePage = () => {
     const [onlineStreamEvents, setOnlineStreamEvents] = useState([]);
 
     useEffect(() => {
-        const requestTopRatedMovies = async () => {
-            const getTopRatedMovies = await axios.get("https://api.themoviedb.org/3/movie/popular?api_key=35ad386f358b34b66d6755c73259354e");
-            setRecommendedMovies(getTopRatedMovies.data.results);
-        };
-        requestTopRatedMovies();
-    }, []);
+        // Load home page movie carousels via the backend proxy (with TMDB fallback)
+        const loadHomeMovies = async () => {
+            try {
+                const [popular, topRated, upcoming] = await Promise.all([
+                    fetchMovieData('/api/movies/popular', '/movie/popular'),
+                    fetchMovieData('/api/movies/top-rated', '/movie/top_rated'),
+                    fetchMovieData('/api/movies/upcoming', '/movie/upcoming'),
+                ]);
 
-    useEffect(() => {
-        const requestPopularMovies = async () => {
-            const getPopularMovies = await axios.get("https://api.themoviedb.org/3/movie/top_rated?api_key=35ad386f358b34b66d6755c73259354e");
-            setPremierMovies(getPopularMovies.data.results);
+                setRecommendedMovies(popular.results || []);
+                setPremierMovies(topRated.results || []);
+                setOnlineStreamEvents(upcoming.results || []);
+            } catch (error) {
+                console.error('Error loading home page movies:', error);
+            }
         };
-        requestPopularMovies();
-    }, []);
 
-    useEffect(() => {
-        const requestUpcomingMovies = async () => {
-            const getUpcomingMovies = await axios.get("https://api.themoviedb.org/3/movie/upcoming?api_key=35ad386f358b34b66d6755c73259354e");
-            setOnlineStreamEvents(getUpcomingMovies.data.results);
-        };
-        requestUpcomingMovies();
+        loadHomeMovies();
     }, []);
 
 

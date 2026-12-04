@@ -1,7 +1,6 @@
 import React, {useEffect, useState, useContext} from 'react';
 import {useParams} from 'react-router-dom';
 import MovielayoutHOC from '../layouts/Movie.layout.jsx';
-import axios from 'axios';
 import { MovieContext } from '../Context/Movie.Context.jsx';
 import Slider from "react-slick";
 import {FaCcVisa, FaCcApplePay} from "react-icons/fa";
@@ -9,7 +8,7 @@ import PosterSlider from "../components/PosterSlider/PosterSlider.Component.jsx"
 import MovieHero from "../components/MovieHero/MovieHero.Component.jsx";
 import Cast from "../components/Cast/Cast.Component.jsx";
 import { NextArrow, PrevArrow } from '../components/HeroCarousel/Arrows.Component.jsx';
-import API_URL from '../components/config.js';
+import { fetchMovieData } from '../components/config.js';
 
 const MoviePage = () => {
     const {id} = useParams();
@@ -19,45 +18,27 @@ const MoviePage = () => {
     const [similarMovies, setSimilarMovies] = useState([]);
     const [recommendedMovies, setRecommendedMovies] = useState([]); 
 
-
     useEffect(() => {
-    fetch(`${API_URL}/movie`)  // Use the API URL from config.js
-      .then((response) => response.json())  // Parse the response as JSON
-      .then((data) => setMovie(data))  // Set the movie data in state
-      .catch((error) => console.error('Error fetching movies:', error));
-  }, [id]);
+        // Fetch movie details, cast, similar movies, and recommendations for the selected movie ID
+        const loadMoviePageData = async () => {
+            try {
+                const [movieData, creditsData, similarData, recommendedData] = await Promise.all([
+                    fetchMovieData(`/api/movies/${id}`, `/movie/${id}`),
+                    fetchMovieData(`/api/movies/${id}/credits`, `/movie/${id}/credits`),
+                    fetchMovieData(`/api/movies/${id}/similar`, `/movie/${id}/similar`),
+                    fetchMovieData(`/api/movies/${id}/recommendations`, `/movie/${id}/recommendations`),
+                ]);
 
-
-    useEffect(() => {
-        const requestCast = async () => {
-            const getCast = await axios.get(`https://api.themoviedb.org/3/movie/${id}/credits?api_key=35ad386f358b34b66d6755c73259354e`);
-            setCast(getCast.data.cast);
+                setMovie(movieData);
+                setCast(creditsData.cast || []);
+                setSimilarMovies(similarData.results || []);
+                setRecommendedMovies(recommendedData.results || []);
+            } catch (error) {
+                console.error('Error loading movie details:', error);
+            }
         };
-        requestCast();
-    }, [id]);
 
-    useEffect(() => {
-        const requestSimilarMovies = async() => {
-            const getSimilarMovies = await axios.get(`https://api.themoviedb.org/3/movie/${id}/similar?api_key=35ad386f358b34b66d6755c73259354e`);
-            setSimilarMovies(getSimilarMovies.data.results);
-        };
-        requestSimilarMovies();
-    }, [id]);
-
-    useEffect(() => {
-        const requestRecommendedMovies = async() => {
-            const getRecommendedMovies = await axios.get(`https://api.themoviedb.org/3/movie/${id}/recommendations?api_key=35ad386f358b34b66d6755c73259354e`);
-            setRecommendedMovies(getRecommendedMovies.data.results);
-        };
-        requestRecommendedMovies();
-    }, [id]);
-
-    useEffect(() => {
-        const requestMovie = async() => {
-            const getMovieData = await axios.get(`https://api.themoviedb.org/3/movie/${id}?api_key=35ad386f358b34b66d6755c73259354e`);
-            setMovie(getMovieData.data);
-        };
-        requestMovie();
+        loadMoviePageData();
     }, [id]);
 
     const settingsCast = {

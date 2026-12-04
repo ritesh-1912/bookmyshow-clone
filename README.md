@@ -24,10 +24,11 @@ A full-stack clone of [BookMyShow](https://www.bookmyshow.com/) — India's larg
 | Category | Technologies |
 |----------|--------------|
 | **Frontend** | React 19, React Router v7 |
+| **Backend** | Node.js, Express |
 | **Styling** | Tailwind CSS, Bootstrap |
 | **UI Components** | Headless UI, React Slick |
 | **HTTP** | Axios |
-| **Payments** | Razorpay Checkout |
+| **Payments** | Razorpay Checkout & Server Verification |
 | **Data** | TMDB API (The Movie Database) |
 
 ---
@@ -38,6 +39,13 @@ A full-stack clone of [BookMyShow](https://www.bookmyshow.com/) — India's larg
 bookmyshow-clone/
 ├── public/
 │   └── index.html          # Entry HTML, Razorpay script
+├── server/
+│   ├── routes/
+│   │   ├── movies.js       # TMDB proxy endpoints
+│   │   └── payments.js     # Razorpay order & signature verification
+│   ├── .env.example        # Backend environment variables template
+│   ├── index.js            # Express app entry point (Render Web Service)
+│   └── package.json
 ├── src/
 │   ├── components/         # Reusable components
 │   │   ├── Cast/           # Cast & crew display
@@ -121,10 +129,14 @@ bookmyshow-clone/
 
 ### Frontend (Vercel)
 - **Dashboard:** [vercel.com/ritesh-gargs-projects/bookmyshow-clone](https://vercel.com/ritesh-gargs-projects/bookmyshow-clone)
-- Add environment variables in Vercel project settings
+- Add environment variables in Vercel project settings (`REACT_APP_API_URL=https://bookmyshow-clone-sjlg.onrender.com`, `REACT_APP_RAZORPAY_KEY_ID`)
 
 ### Backend (Render)
 - **Dashboard:** [dashboard.render.com](https://dashboard.render.com/web/srv-cu6cgr56l47c73bvv2e0)
+- **Root Directory:** `server`
+- **Build Command:** `npm install`
+- **Start Command:** `npm start`
+- **Environment Variables:** `TMDB_REACT_API_KEY`, `REACT_APP_RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `CLIENT_URL`
 
 ---
 

@@ -1,27 +1,68 @@
 import React from 'react';
+import axios from 'axios';
 import { Dialog, Transition } from '@headlessui/react';
 import { Fragment } from 'react';
+import API_URL from '../config.js';
+
+const RAZORPAY_KEY_ID = process.env.REACT_APP_RAZORPAY_KEY_ID || 'rzp_test_U7uaq8RRZmpMd7';
 
 const PaymentModal = ({isOpen, setIsOpen, price}) => {
   const closeModal = () => {
     setIsOpen(false);
   };
 
-  const launchRazorPay = () =>{
-    let options = {
-      key: 'rzp_test_SPPrLQgFldA7j2',
-      amount: price * 100,
-      currency: "INR",
-      name: "Book My Show Clone",
-      description: "Buy or Rent a movie and watch it directly on the app",
-      handler: () => {
+  /**
+   * Launches Razorpay Checkout.
+   * When REACT_APP_API_URL is configured, creates an order on the Render backend first
+   * and verifies the payment signature after completion.
+   */
+  const launchRazorPay = async () => {
+    let orderData = null;
+
+    if (API_URL) {
+      try {
+        const response = await axios.post(
+          `${API_URL}/api/payments/create-order`,
+          { amount: price, currency: 'INR' },
+          { timeout: 10000 }
+        );
+        orderData = response.data;
+      } catch (error) {
+        // Keep test checkout usable if the backend is waking up or secret is not set yet
+        console.warn('Could not create server Razorpay order, falling back to client checkout:', error.message);
+      }
+    }
+
+    const options = {
+      key: orderData?.keyId || RAZORPAY_KEY_ID,
+      amount: orderData?.amount || price * 100,
+      currency: orderData?.currency || 'INR',
+      order_id: orderData?.orderId,
+      name: 'Book My Show Clone',
+      description: 'Buy or Rent a movie and watch it directly on the app',
+      handler: async (paymentResponse) => {
+        // Verify the payment signature on the backend when an order_id was generated
+        if (API_URL && orderData?.orderId) {
+          try {
+            const verifyRes = await axios.post(`${API_URL}/api/payments/verify`, paymentResponse);
+            if (!verifyRes.data?.verified) {
+              alert('Payment verification failed.');
+              return;
+            }
+          } catch (error) {
+            console.error('Payment verification error:', error);
+            alert('Payment could not be verified on the server.');
+            return;
+          }
+        }
+
         setIsOpen(false);
-        alert("Payment Successfull");
+        alert('Payment Successfull');
       },
-      theme: {color: "#c4242d"},
+      theme: { color: '#c4242d' },
     };
 
-    let razorPay = window.Razorpay(options);
+    const razorPay = window.Razorpay(options);
     razorPay.open();
   };
 

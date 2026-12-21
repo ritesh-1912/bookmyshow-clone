@@ -48,6 +48,29 @@ test('concurrent and subsequent reads share one upstream call', async () => {
   assert.deepEqual(await read(), {results: [{id: 7}]});
   assert.equal(calls, 1);
 });
+test('no key uses sample lists, details and cast without contacting TMDB', async (t) => {
+  const count = calls;
+  delete process.env.TMDB_API_KEY;
+  process.env.TMDB_REACT_API_KEY = 'unused-legacy-fixture';
+  t.after(() => {
+    process.env.TMDB_API_KEY = 'fixture';
+    delete process.env.TMDB_REACT_API_KEY;
+  });
+  const read = async path => (await fetch(base + 'movies/' + path)).json();
+  for (const path of ['popular', 'top-rated', 'upcoming']) {
+    const list = await read(path);
+    assert.equal(list.demo, true);
+    const {id, title} = list.results[0];
+    assert.equal((await read(id)).original_title, title);
+    assert.ok((await read(id + '/credits')).cast.length);
+    for (const section of ['similar', 'recommendations']) {
+      const {results} = await read(id + '/' + section);
+      assert.ok(results.length && results.every(movie => movie.id !== id));
+    }
+  }
+  assert.equal((await fetch(base + 'movies/1')).status, 404);
+  assert.equal(calls, count);
+});
 test('server prices, signatures, capture and replay checks', async () => {
   assert.equal((await post('create-order', {amount: 1})).status, 400);
   const order = await (await post('create-order', {action: 'rent', movieId: 7, amount: 1})).json();

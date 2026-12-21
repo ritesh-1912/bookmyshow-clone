@@ -80,7 +80,9 @@ bookmyshow-clone/
 Use Node.js 22 or 24 with npm. Run `npm ci` in the project root and
 `npm ci --prefix server` to install the Express dependencies.
 
-1. Copy `server/.env.example` to `server/.env` if absent. Set `TMDB_API_KEY`.
+1. The server defaults to four demo movies when `TMDB_API_KEY` is absent.
+   Artwork still loads directly from TMDB. For optional live listings, set
+   `TMDB_API_KEY` only in the backend environment.
    For optional test checkout set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`.
    Only Razorpay test keys are accepted. Keep secrets out of frontend files.
 2. Run `npm start --prefix server` in one terminal and `npm start` in another.
@@ -93,10 +95,10 @@ Use Node.js 22 or 24 with npm. Run `npm ci` in the project root and
 ## Before bringing the demo back online
 
 - Revoke the old TMDB credential that appeared in public source history.
-  Put its replacement only on Render. Remove stale frontend environment keys.
+  No replacement is needed for demo mode. Remove stale environment keys.
 - Render runs `npm start` from `server/`. Set `CLIENT_URL` for any additional
-  allowed frontend origins. The server accepts the previous TMDB and Razorpay
-  variable names for migration. Confirm Render supplies the expected proxy hop
+  allowed frontend origins. The server ignores the old TMDB variable
+  and accepts the previous Razorpay variable name for migration. Confirm Render supplies the expected proxy hop
   before relying on IP limits. API traffic is capped at 90 requests per IP per
   minute with additional limits of 5 order attempts and 15 verifications.
 - This is a single-process test demo. Movie cache entries, IP counters and

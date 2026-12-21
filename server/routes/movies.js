@@ -5,13 +5,7 @@ const router = express.Router();
 
 const TMDB_BASE_URL = 'https://api.themoviedb.org/3';
 
-/**
- * Reads the TMDB API key from environment variables.
- * Supports the legacy TMDB_REACT_API_KEY while moving to TMDB_API_KEY.
- */
-function getTmdbApiKey() {
-  return process.env.TMDB_API_KEY || process.env.TMDB_REACT_API_KEY;
-}
+const demoMovie = require('../demo');
 
 /**
  * Validates that a movie ID route parameter is a positive integer
@@ -27,21 +21,21 @@ function isValidMovieId(id) {
  */
 function proxyTmdb(buildPath) {
   return async (req, res, next) => {
-    const apiKey = getTmdbApiKey();
-
-    if (!apiKey) {
-      return res.status(500).json({
-        error: 'Movie service unavailable.',
-      });
-    }
-
     // Validate :id whenever the route uses a movie ID parameter
     if (req.params.id && !isValidMovieId(req.params.id)) {
       return res.status(400).json({ error: 'Invalid movie ID.' });
     }
 
+    const path = buildPath(req);
+    const apiKey = process.env.TMDB_API_KEY?.trim();
+    if (!apiKey) {
+      const sample = demoMovie(path);
+      if (!sample) return res.status(404).json({error: 'Movie unavailable in demo mode.'});
+      return res.set('Cache-Control', 'private, max-age=300').json(sample);
+    }
+
     try {
-      const data = await cachedMovie(buildPath(req), apiKey);
+      const data = await cachedMovie(path, apiKey);
       res.set('Cache-Control', 'private, max-age=300').json(data);
     } catch (error) {
       const status = error.response?.status;

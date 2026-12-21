@@ -19,6 +19,9 @@ const HomePage = () => {
     return (
     <>
     <HeroCarousel/>
+    {sections.some(section => section.data?.demo) && (
+        <p className="text-center text-sm text-gray-600">Demo catalog · Sample listings with artwork from TMDB</p>
+    )}
     {sections.some(section => section.loading) && <p role="status" className="text-center">Loading movies…</p>}
     {failed.length > 0 && <p role="alert" className="text-center">
         Some movies could not load. <button className="underline" onClick={() => failed.forEach(section => section.retry())}>Retry</button>
@@ -26,7 +29,7 @@ const HomePage = () => {
 
     <div className= "container mx-auto px-4 md:px-12 my-8">
         <PosterSlider title= "Recommended Movies" 
-                      subtitle= "List of Recommmended Movies"
+                      subtitle= "List of Recommended Movies"
                       posters= {popular.data?.results || []}
                       isDark = {false}
         />
@@ -45,7 +48,7 @@ const HomePage = () => {
                      className= "w-full h-full "/>
             </div>
             <PosterSlider title= "Premiers" 
-                          subtitle= "New Releases every Friday" 
+                          subtitle={topRated.data?.demo ? "Featured movies" : "New Releases every Friday"}
                           posters= {topRated.data?.results || []}
                           isDark = {true}
             />

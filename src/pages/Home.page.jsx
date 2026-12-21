@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { fetchMovieData } from '../components/config.js';
+import React from 'react';
+import { useMovieData } from '../components/useMovieData';
 
 //Layout HOC
 import DefaultlayoutHOC from '../layouts/Default.layout.jsx';
@@ -10,40 +10,24 @@ import PosterSlider from '../components/PosterSlider/PosterSlider.Component.jsx'
 import HeroCarousel from '../components/HeroCarousel/HeroCarousel.Component.jsx';
 
 const HomePage = () => {
-    const [recommendedMovies, setRecommendedMovies] = useState([]);
-    const [premierMovies, setPremierMovies] = useState([]);
-    const [onlineStreamEvents, setOnlineStreamEvents] = useState([]);
-
-    useEffect(() => {
-        // Load home page movie carousels via the backend proxy (with TMDB fallback)
-        const loadHomeMovies = async () => {
-            try {
-                const [popular, topRated, upcoming] = await Promise.all([
-                    fetchMovieData('/api/movies/popular', '/movie/popular'),
-                    fetchMovieData('/api/movies/top-rated', '/movie/top_rated'),
-                    fetchMovieData('/api/movies/upcoming', '/movie/upcoming'),
-                ]);
-
-                setRecommendedMovies(popular.results || []);
-                setPremierMovies(topRated.results || []);
-                setOnlineStreamEvents(upcoming.results || []);
-            } catch (error) {
-                console.error('Error loading home page movies:', error);
-            }
-        };
-
-        loadHomeMovies();
-    }, []);
-
+    const popular = useMovieData('/api/movies/popular');
+    const topRated = useMovieData('/api/movies/top-rated');
+    const upcoming = useMovieData('/api/movies/upcoming');
+    const sections = [popular, topRated, upcoming];
+    const failed = sections.filter(section => section.error);
 
     return (
     <>
     <HeroCarousel/>
+    {sections.some(section => section.loading) && <p role="status" className="text-center">Loading movies…</p>}
+    {failed.length > 0 && <p role="alert" className="text-center">
+        Some movies could not load. <button className="underline" onClick={() => failed.forEach(section => section.retry())}>Retry</button>
+    </p>}
 
     <div className= "container mx-auto px-4 md:px-12 my-8">
         <PosterSlider title= "Recommended Movies" 
                       subtitle= "List of Recommmended Movies"
-                      posters= {recommendedMovies} 
+                      posters= {popular.data?.results || []}
                       isDark = {false}
         />
     </div>
@@ -62,7 +46,7 @@ const HomePage = () => {
             </div>
             <PosterSlider title= "Premiers" 
                           subtitle= "New Releases every Friday" 
-                          posters= {premierMovies} 
+                          posters= {topRated.data?.results || []}
                           isDark = {true}
             />
         </div>
@@ -71,7 +55,7 @@ const HomePage = () => {
     <div className="container mx-auto px-4 md:px-12 my-8">
         <PosterSlider title= "Online Stream Events" 
                       subtitle= "Stream Events Online!" 
-                      posters= {onlineStreamEvents} 
+                      posters= {upcoming.data?.results || []}
                       isDark = {false}
         />
     </div>

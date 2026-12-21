@@ -38,7 +38,7 @@ A full-stack clone of [BookMyShow](https://www.bookmyshow.com/) — India's larg
 ```
 bookmyshow-clone/
 ├── public/
-│   └── index.html          # Entry HTML, Razorpay script
+│   └── index.html          # Entry HTML with embedded icon
 ├── server/
 │   ├── routes/
 │   │   ├── movies.js       # TMDB proxy endpoints
@@ -77,78 +77,60 @@ bookmyshow-clone/
 
 ## Getting Started
 
-### Prerequisites
+Use Node.js 22 or 24 with npm. Run `npm ci` in the project root and
+`npm ci --prefix server` to install the Express dependencies.
 
-- Node.js 18+ and npm
+1. Copy `server/.env.example` to `server/.env` if absent. Set `TMDB_API_KEY`.
+   For optional test checkout set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`.
+   Only Razorpay test keys are accepted. Keep secrets out of frontend files.
+2. Run `npm start --prefix server` in one terminal and `npm start` in another.
+   Development defaults to http://localhost:5000 for the API. The frontend
+   accepts a separate origin in `REACT_APP_API_URL` as shown in `.env.example`.
+3. Run `npm test -- --watchAll=false --runInBand`, `npm test --prefix server`,
+   and `npm run build`. Tests use mocked services. The build outputs static
+   files under `build/`. Keep the development server local.
 
-### Installation
+## Before bringing the demo back online
 
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/ritesh-1912/bookmyshow-clone.git
-   cd bookmyshow-clone
-   ```
+- Revoke the old TMDB credential that appeared in public source history.
+  Put its replacement only on Render. Remove stale frontend environment keys.
+- Render runs `npm start` from `server/`. Set `CLIENT_URL` for any additional
+  allowed frontend origins. The server accepts the previous TMDB and Razorpay
+  variable names for migration. Confirm Render supplies the expected proxy hop
+  before relying on IP limits. API traffic is capped at 90 requests per IP per
+  minute with additional limits of 5 order attempts and 15 verifications.
+- This is a single-process test demo. Movie cache entries, IP counters and
+  pending orders live in memory. Restarts clear them. Orders expire after
+  30 minutes. Live payments and persistent entitlements are unsupported.
+- Vercel serves the React build. Set `REACT_APP_API_URL` to the HTTPS Render
+  origin (default https://bookmyshow-clone-sjlg.onrender.com). Confirm the
+  backend belongs to you before release. Release the updated backend before
+  the frontend because checkout now sends a movie ID and purchase type.
+- Verify fresh loads at `/`, `/plays`, and a numeric movie URL. Unknown paths
+  should return 404. Check that hashed assets have a one-year browser lifetime
+  and HTML remains revalidatable. The demo opts out of crawling and indexing.
+  Remove those directives if search visibility becomes important.
 
-2. **Install dependencies**
-   ```bash
-   npm install
-   ```
+## Free-plan traffic controls
 
-3. **Set up environment variables**
-   ```bash
-   cp .env.example .env
-   ```
-   Edit `.env` and add your keys:
-   - `TMDB_REACT_API_KEY` — Get from [TMDB API](https://www.themoviedb.org/settings/api)
-   - `REACT_APP_RAZORPAY_KEY_ID` — Get from [Razorpay Dashboard](https://dashboard.razorpay.com/app/keys)
-   - `RAZORPAY_KEY_SECRET` — Razorpay secret (for server-side use)
-   - `REACT_APP_API_URL` — (Optional) Backend API URL if using custom backend
+The [team allowance](https://vercel.com/ritesh-gargs-projects/~/usage/networking-edge-requests?view=Projects)
+covers every project. A public static site cannot enforce a hard request cap.
+Browser caches help returning visitors. Render limits protect the API only.
+A crawler can ignore robots.txt and request Vercel files without running React.
 
-4. **Start the development server**
-   ```bash
-   npm start
-   ```
-   Opens at [http://localhost:3000](http://localhost:3000)
-
----
-
-## Environment Variables
-
-| Variable | Description | Required |
-|----------|-------------|----------|
-| `TMDB_REACT_API_KEY` | TMDB API key for movie data | Yes |
-| `REACT_APP_RAZORPAY_KEY_ID` | Razorpay Key ID (public, for checkout) | Yes |
-| `RAZORPAY_KEY_SECRET` | Razorpay secret (server-side only) | For payment verification |
-| `REACT_APP_API_URL` | Custom backend API base URL | No |
-
-> ⚠️ **Security:** Never commit `.env` to version control. It contains secrets and is listed in `.gitignore`.
-
----
-
-## Deployment
-
-### Frontend (Vercel)
-- **Dashboard:** [vercel.com/ritesh-gargs-projects/bookmyshow-clone](https://vercel.com/ritesh-gargs-projects/bookmyshow-clone)
-- Add environment variables in Vercel project settings (`REACT_APP_API_URL=https://bookmyshow-clone-sjlg.onrender.com`, `REACT_APP_RAZORPAY_KEY_ID`)
-
-### Backend (Render)
-- **Dashboard:** [dashboard.render.com](https://dashboard.render.com/web/srv-cu6cgr56l47c73bvv2e0)
-- **Root Directory:** `server`
-- **Build Command:** `npm install`
-- **Start Command:** `npm start`
-- **Environment Variables:** `TMDB_REACT_API_KEY`, `REACT_APP_RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `CLIENT_URL`
-
----
-
-## Available Scripts
-
-| Command | Description |
-|---------|-------------|
-| `npm start` | Run development server |
-| `npm run build` | Create production build |
-| `npm test` | Run tests |
-
----
+1. Before reopening, use the project's Firewall to review available free
+   controls. For this browser-only demo, challenge suspicious non-browser
+   traffic and deny confirmed junk paths with free custom rules. Check
+   [WAF pricing](https://vercel.com/docs/vercel-firewall/vercel-waf/usage-and-pricing)
+   before enabling any add-on. Test navigation and checkout after rule changes.
+2. During the first 12 hours check Firewall traffic and Observability by path,
+   status, request source and user agent. Save a breakdown before it expires.
+   Investigate sustained traffic above 1,000 requests/day for this demo.
+3. Use 10,000 requests/day across the team as a conservative planning target
+   (300,000 per 30 days). At 500,000 rolling requests investigate immediately.
+   If traffic keeps accelerating, take the public demo offline before the
+   team reaches its limit. These are manual thresholds. No automated pause,
+   monitoring jobs or paid services are configured.
 
 ## API References
 

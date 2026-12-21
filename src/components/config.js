@@ -1,31 +1,30 @@
 import axios from 'axios';
 
-// Trim any trailing slash so joined endpoint paths stay clean
-const API_URL = (process.env.REACT_APP_API_URL || '').replace(/\/+$/, '');
+const origin = process.env.REACT_APP_API_URL ||
+  (process.env.NODE_ENV === 'development' ? 'http://localhost:5000' :
+    'https://bookmyshow-clone-sjlg.onrender.com');
 
-// Public TMDB fallback key used only if the backend URL is not configured or unreachable
-const TMDB_API_KEY = process.env.REACT_APP_TMDB_API_KEY || '';
-const TMDB_BASE_URL = 'https://api.themoviedb.org/3';
-
-/**
- * Fetches movie data from the Render backend when REACT_APP_API_URL is set.
- * Falls back to TMDB directly if the backend env var is missing or unreachable
- * so the frontend stays usable during cold starts or local UI-only runs.
- */
-export async function fetchMovieData(backendPath, tmdbPath) {
-  if (API_URL) {
-    try {
-      const response = await axios.get(`${API_URL}${backendPath}`, { timeout: 10000 });
-      return response.data;
-    } catch (error) {
-      console.warn(`Backend request failed for ${backendPath}, falling back to TMDB:`, error.message);
-    }
-  }
-
-  const fallbackResponse = await axios.get(`${TMDB_BASE_URL}${tmdbPath}`, {
-    params: { api_key: TMDB_API_KEY },
-  });
-  return fallbackResponse.data;
+const url = new URL(origin);
+const local = ['localhost', '127.0.0.1'].includes(url.hostname);
+if ((!local && url.protocol !== 'https:') || url.origin === window.location.origin ||
+    url.pathname !== '/' || url.search || url.hash || url.username || url.password) {
+  throw new Error('Set REACT_APP_API_URL to the separate backend origin.');
 }
+export default url.origin;
 
-export default API_URL;
+// Share concurrent requests (including StrictMode mounts) and cache successful reads.
+const movies = new Map();
+export function fetchMovieData(path) {
+  const prior = movies.get(path);
+  if (prior && prior.expires > Date.now()) return prior.promise;
+  if (movies.size >= 64) movies.delete(movies.keys().next().value);
+  const entry = { expires: Date.now() + 5 * 60_000 };
+  entry.promise = axios.get(url.origin + path, { timeout: 60000 })
+    .then(({ data }) => data)
+    .catch(error => {
+      if (movies.get(path) === entry) movies.delete(path);
+      throw error;
+    });
+  movies.set(path, entry);
+  return entry.promise;
+}

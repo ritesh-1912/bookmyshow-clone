@@ -3,113 +3,70 @@ const express = require('express');
 const Razorpay = require('razorpay');
 
 const router = express.Router();
+const prices = new Map([['rent', 14900], ['buy', 49900]]);
+// Single-instance test demo. Expired or lost orders must never grant access.
+const orders = new Map();
+const lifetime = 30 * 60_000;
 
-/**
- * Reads Razorpay credentials from environment variables.
- * The key secret must stay strictly on the server and never be exposed to React.
- */
-function getRazorpayCredentials() {
-  return {
-    keyId: process.env.RAZORPAY_KEY_ID || process.env.REACT_APP_RAZORPAY_KEY_ID,
-    keySecret: process.env.RAZORPAY_KEY_SECRET,
-  };
-}
-
-/**
- * POST /api/payments/create-order
- * Creates a Razorpay order on the server for a movie rental or purchase.
- * Expects JSON body: { amount: number (in INR), currency?: string, receipt?: string }
- */
-router.post('/create-order', async (req, res, next) => {
-  const { keyId, keySecret } = getRazorpayCredentials();
-
-  if (!keyId || !keySecret) {
-    return res.status(503).json({
-      error: 'Razorpay server credentials are not configured (set REACT_APP_RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET).',
-    });
+router.use((req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  const key = process.env.RAZORPAY_KEY_ID || process.env.REACT_APP_RAZORPAY_KEY_ID;
+  const secret = process.env.RAZORPAY_KEY_SECRET;
+  if (!key?.startsWith('rzp_test_') || !secret) {
+    return res.status(503).json({ error: 'Test checkout unavailable.' });
   }
-
-  const { amount, currency = 'INR', receipt } = req.body || {};
-  const numericAmount = Number(amount);
-
-  if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
-    return res.status(400).json({ error: 'A positive payment amount (in INR) is required.' });
+  for (const [id, order] of orders) {
+    if (order.expires <= Date.now()) orders.delete(id);
   }
-
-  try {
-    const razorpay = new Razorpay({
-      key_id: keyId,
-      key_secret: keySecret,
-    });
-
-    // Razorpay expects amounts in the smallest currency unit (paise for INR)
-    const order = await razorpay.orders.create({
-      amount: Math.round(numericAmount * 100),
-      currency,
-      receipt: receipt || `bms_${Date.now()}`,
-    });
-
-    return res.status(201).json({
-      orderId: order.id,
-      amount: order.amount,
-      currency: order.currency,
-      keyId,
-    });
-  } catch (error) {
-    return next(error);
-  }
+  res.locals.gateway = new Razorpay({key_id: key, key_secret: secret});
+  res.locals.key = key;
+  next();
 });
 
-/**
- * POST /api/payments/verify
- * Verifies the Razorpay Checkout signature using HMAC-SHA256 so payments
- * cannot be spoofed from the browser.
- */
-router.post('/verify', (req, res) => {
-  const { keySecret } = getRazorpayCredentials();
-
-  if (!keySecret) {
-    return res.status(503).json({
-      error: 'RAZORPAY_KEY_SECRET is not configured on the server.',
-    });
+router.post('/create-order', async (req, res, next) => {
+  const {movieId, action} = req.body || {};
+  const amount = prices.get(action);
+  if (!amount || !Number.isSafeInteger(movieId) || movieId < 1 || movieId > 9999999999) {
+    return res.status(400).json({error: 'Invalid movie or purchase type.'});
   }
-
-  const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body || {};
-
-  if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
-    return res.status(400).json({
-      verified: false,
-      error: 'Missing Razorpay verification fields.',
+  if (orders.size >= 200) return res.sendStatus(503);
+  try {
+    const order = await res.locals.gateway.orders.create({
+      amount, currency: 'INR', receipt: crypto.randomUUID(),
+      notes: {movieId: String(movieId), action},
     });
+    if (!order.id || order.amount !== amount || order.currency !== 'INR' || orders.size >= 200) {
+      return res.sendStatus(502);
+    }
+    orders.set(order.id, {amount, expires: Date.now() + lifetime});
+    res.status(201).json({orderId: order.id, amount, currency: 'INR', keyId: res.locals.key});
+  } catch (error) { next(error); }
+});
+
+router.post('/verify', async (req, res, next) => {
+  const {razorpay_order_id: id, razorpay_payment_id: payment, razorpay_signature: signature} = req.body || {};
+  const order = orders.get(id);
+  if (!order || typeof payment !== 'string' || !/^pay_[a-zA-Z0-9]+$/.test(payment) ||
+      typeof signature !== 'string' || !/^[a-f0-9]{64}$/.test(signature)) {
+    return res.status(400).json({verified: false});
   }
-
-  // Razorpay signs "<order_id>|<payment_id>" with your Razorpay key secret
-  const payload = `${razorpay_order_id}|${razorpay_payment_id}`;
-  const expectedSignature = crypto
-    .createHmac('sha256', keySecret)
-    .update(payload)
-    .digest('hex');
-
-  const expectedBuffer = Buffer.from(expectedSignature, 'utf8');
-  const receivedBuffer = Buffer.from(String(razorpay_signature), 'utf8');
-
-  // Use timing-safe comparison after checking length to avoid leaking signature info
-  const isValid =
-    expectedBuffer.length === receivedBuffer.length &&
-    crypto.timingSafeEqual(expectedBuffer, receivedBuffer);
-
-  if (!isValid) {
-    return res.status(400).json({
-      verified: false,
-      error: 'Invalid payment signature.',
-    });
+  const expected = crypto.createHmac('sha256', process.env.RAZORPAY_KEY_SECRET)
+    .update(id + '|' + payment).digest();
+  if (!crypto.timingSafeEqual(expected, Buffer.from(signature, 'hex'))) {
+    return res.status(400).json({verified: false});
   }
-
-  return res.json({
-    verified: true,
-    orderId: razorpay_order_id,
-    paymentId: razorpay_payment_id,
-  });
+  if (order.verifying) return res.sendStatus(409);
+  order.verifying = true;
+  try {
+    const result = await res.locals.gateway.payments.fetch(payment);
+    if (result.order_id !== id || result.id !== payment || result.status !== 'captured' ||
+        result.amount !== order.amount || result.currency !== 'INR' || order.expires <= Date.now()) {
+      return res.status(409).json({verified: false});
+    }
+    orders.delete(id);
+    res.json({verified: true, orderId: id, paymentId: payment});
+  } catch (error) { next(error); }
+  finally { order.verifying = false; }
 });
 
 module.exports = router;

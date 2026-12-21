@@ -1,6 +1,7 @@
+import { movieImage } from '../movieImage';
 import React, { useContext } from 'react';
 import { MovieContext } from '../../Context/Movie.Context.jsx';
-import MovieInfo from './MovieInfo.Component.jsx';
+import MovieInfo, { PurchaseButtons } from './MovieInfo.Component.jsx';
 
 const MovieHero = () => {
     const {movie} = useContext(MovieContext);
@@ -12,7 +13,7 @@ const MovieHero = () => {
     {/* Small to Medium Screen Size */}
     <div>
         <div className= "lg:hidden w-full">
-            <img src= {`https://image.tmdb.org/t/p/original${movie.poster_path}`} 
+            <img src= {movieImage(movie.poster_path, 'w500')}
                  alt= "Cover Poster" 
                  className= "m-4 rounded" 
                  style={{width: "calc(100%-2rem)"}}
@@ -28,19 +29,12 @@ const MovieHero = () => {
                 </div>
             </div>
 
-            <div className= "flex items-center gap-3 md:px-4 md:w-screen text-xl px-4">
-                <button className= "bg-red-500 w-full py-3 text-white font-semibold rounded-lg">
-                    Rent ₹149
-                </button>
-                <button className= "bg-red-500 w-full py-3 text-white font-semibold rounded-lg">
-                    Buy ₹499
-                </button>
-            </div>
+            <PurchaseButtons mobile />
         </div>
         
         {/* Large Screen Size */}
         <div className= "relative hidden w-full lg:block" style= {{height: "28rem" }}>
-            <img src={`https://image.tmdb.org/t/p/original${movie.backdrop_path}`} 
+            <img src={movieImage(movie.backdrop_path, 'w1280')}
                      alt= "Backdrop Poster" 
                      className= "absolute inset-0 w-full h-full object-cover object-center z-0"/>
 
@@ -48,7 +42,7 @@ const MovieHero = () => {
                 <div className= "absolute z-30 left-24 top-10 flex items-center gap-10">
                     
                     <div className= "w-64 h-96 ">
-                        <img src= {`https://image.tmdb.org/t/p/original${movie.poster_path}`} 
+                        <img src= {movieImage(movie.poster_path, 'w500')}
                              alt="Movie Poster" 
                              className= "w-full h-full rounded-lg"/>
                     </div>

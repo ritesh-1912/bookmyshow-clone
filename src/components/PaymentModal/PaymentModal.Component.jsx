@@ -4,66 +4,70 @@ import { Dialog, Transition } from '@headlessui/react';
 import { Fragment } from 'react';
 import API_URL from '../config.js';
 
-const RAZORPAY_KEY_ID = process.env.REACT_APP_RAZORPAY_KEY_ID || 'rzp_test_U7uaq8RRZmpMd7';
+let loading;
+function loadCheckout() {
+  if (window.Razorpay) return Promise.resolve();
+  if (!loading) {
+    loading = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.onload = resolve;
+      script.onerror = () => {
+        script.remove();
+        loading = null;
+        reject(new Error('Checkout unavailable'));
+      };
+      document.head.appendChild(script);
+    });
+  }
+  return loading;
+}
 
-const PaymentModal = ({isOpen, setIsOpen, price}) => {
+const PaymentModal = ({isOpen, setIsOpen, price, movieId}) => {
+  const [busy, setBusy] = React.useState(false);
   const closeModal = () => {
-    setIsOpen(false);
+    if (!busy) setIsOpen(false);
   };
 
-  /**
-   * Launches Razorpay Checkout.
-   * When REACT_APP_API_URL is configured, creates an order on the Render backend first
-   * and verifies the payment signature after completion.
-   */
   const launchRazorPay = async () => {
-    let orderData = null;
+    if (busy) return;
+    setBusy(true);
+    try {
+      await loadCheckout();
+      const {data: order} = await axios.post(API_URL + '/api/payments/create-order',
+        {movieId, action: price === 149 ? 'rent' : 'buy'}, {timeout: 60000});
+      if (!order.orderId || !order.keyId?.startsWith('rzp_test_') ||
+          order.amount !== price * 100 || order.currency !== 'INR') throw new Error('Invalid order');
 
-    if (API_URL) {
-      try {
-        const response = await axios.post(
-          `${API_URL}/api/payments/create-order`,
-          { amount: price, currency: 'INR' },
-          { timeout: 10000 }
-        );
-        orderData = response.data;
-      } catch (error) {
-        // Keep test checkout usable if the backend is waking up or secret is not set yet
-        console.warn('Could not create server Razorpay order, falling back to client checkout:', error.message);
-      }
-    }
-
-    const options = {
-      key: orderData?.keyId || RAZORPAY_KEY_ID,
-      amount: orderData?.amount || price * 100,
-      currency: orderData?.currency || 'INR',
-      order_id: orderData?.orderId,
-      name: 'Book My Show Clone',
-      description: 'Buy or Rent a movie and watch it directly on the app',
-      handler: async (paymentResponse) => {
-        // Verify the payment signature on the backend when an order_id was generated
-        if (API_URL && orderData?.orderId) {
+      const checkout = new window.Razorpay({
+        key: order.keyId,
+        amount: order.amount,
+        currency: order.currency,
+        order_id: order.orderId,
+        name: 'Book My Show Clone',
+        description: 'Buy or Rent a movie and watch it directly on the app',
+        modal: {ondismiss: () => setBusy(false)},
+        handler: async response => {
           try {
-            const verifyRes = await axios.post(`${API_URL}/api/payments/verify`, paymentResponse);
-            if (!verifyRes.data?.verified) {
-              alert('Payment verification failed.');
-              return;
-            }
-          } catch (error) {
-            console.error('Payment verification error:', error);
-            alert('Payment could not be verified on the server.');
-            return;
+            if (response.razorpay_order_id !== order.orderId) throw new Error('Wrong order');
+            const {data} = await axios.post(API_URL + '/api/payments/verify', response, {timeout: 30000});
+            if (data.verified !== true || data.orderId !== order.orderId ||
+                data.paymentId !== response.razorpay_payment_id) throw new Error('Unverified');
+            setIsOpen(false);
+            alert('Test payment successful');
+          } catch {
+            alert('Payment could not be confirmed. Check the order before retrying.');
+          } finally {
+            setBusy(false);
           }
-        }
-
-        setIsOpen(false);
-        alert('Payment Successfull');
-      },
-      theme: { color: '#c4242d' },
-    };
-
-    const razorPay = window.Razorpay(options);
-    razorPay.open();
+        },
+        theme: {color: '#c4242d'},
+      });
+      checkout.open();
+    } catch {
+      setBusy(false);
+      alert('Test checkout is unavailable. Please try again later.');
+    }
   };
 
   return (
@@ -108,14 +112,14 @@ const PaymentModal = ({isOpen, setIsOpen, price}) => {
 
                   <div className="mt-4 gap-3">
                     <button
-                      type="button"
+                      type="button" disabled={busy}
                       className="inline-flex justify-center rounded-md border border-transparent bg-red-500 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2"
                       onClick={launchRazorPay}
                     >
                       Pay ₹{price}
                     </button>
                     <button
-                      type="button"
+                      type="button" disabled={busy}
                       className="ml-2 inline-flex justify-center rounded-md border border-transparent bg-red-500 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2"
                       onClick={closeModal}
                     >

@@ -7,10 +7,10 @@ const TMDB_BASE_URL = 'https://api.themoviedb.org/3';
 
 /**
  * Reads the TMDB API key from environment variables.
- * Supports both TMDB_REACT_API_KEY (used in .env.example) and TMDB_API_KEY.
+ * Supports the legacy TMDB_REACT_API_KEY while moving to TMDB_API_KEY.
  */
 function getTmdbApiKey() {
-  return process.env.TMDB_REACT_API_KEY || process.env.TMDB_API_KEY;
+  return process.env.TMDB_API_KEY || process.env.TMDB_REACT_API_KEY;
 }
 
 /**
@@ -18,7 +18,7 @@ function getTmdbApiKey() {
  * before embedding it into a TMDB request URL.
  */
 function isValidMovieId(id) {
-  return /^\d+$/.test(id);
+  return /^[1-9][0-9]{0,9}$/.test(id);
 }
 
 /**
@@ -31,7 +31,7 @@ function proxyTmdb(buildPath) {
 
     if (!apiKey) {
       return res.status(500).json({
-        error: 'TMDB API key is not configured on the server (set TMDB_REACT_API_KEY).',
+        error: 'Movie service unavailable.',
       });
     }
 
@@ -41,24 +41,36 @@ function proxyTmdb(buildPath) {
     }
 
     try {
-      const tmdbPath = buildPath(req);
-      const response = await axios.get(`${TMDB_BASE_URL}${tmdbPath}`, {
-        params: { api_key: apiKey },
-        timeout: 10000,
-      });
-
-      return res.json(response.data);
+      const data = await cachedMovie(buildPath(req), apiKey);
+      res.set('Cache-Control', 'private, max-age=300').json(data);
     } catch (error) {
-      // Forward TMDB HTTP status codes (e.g., 404 for unknown movie IDs) when present
-      if (error.response) {
-        return res.status(error.response.status).json({
-          error: error.response.data?.status_message || 'TMDB request failed.',
-        });
-      }
-
-      return next(error);
+      const status = error.response?.status;
+      if (status === 404) return res.status(404).json({ error: 'Movie not found.' });
+      return res.status(status === 429 ? 429 : 502).json({ error: 'Movie service unavailable.' });
     }
   };
+}
+
+const cache = new Map();
+const pending = new Map();
+async function cachedMovie(path, apiKey) {
+  const hit = cache.get(path);
+  if (hit?.until > Date.now()) return hit.data;
+  if (pending.has(path)) return pending.get(path);
+  if (pending.size >= 12) throw new Error('Busy');
+  const request = axios.get(TMDB_BASE_URL + path, {
+    params: { api_key: apiKey }, timeout: 10000, maxRedirects: 0,
+    maxContentLength: 2 * 1024 * 1024,
+  }).then(({data}) => {
+    const minutes = path === '/movie/popular' ? 15 :
+      path.endsWith('/credits') ? 1440 : /^\/movie\/\d+$/.test(path) ? 360 : 60;
+    cache.delete(path);
+    if (cache.size >= 96) cache.delete(cache.keys().next().value);
+    cache.set(path, {data, until: Date.now() + minutes * 60_000});
+    return data;
+  }).finally(() => pending.delete(path));
+  pending.set(path, request);
+  return request;
 }
 
 // Movie list endpoints used by the Home page

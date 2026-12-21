@@ -6,7 +6,17 @@ const cors = require('cors');
 const moviesRouter = require('./routes/movies');
 const paymentsRouter = require('./routes/payments');
 
+const { rateLimit } = require('express-rate-limit');
 const app = express();
+app.disable('x-powered-by');
+if (process.env.RENDER === 'true') app.set('trust proxy', 1);
+
+function limit(max) {
+  return rateLimit({
+    windowMs: 60_000, limit: max, standardHeaders: 'draft-7', legacyHeaders: false,
+    message: { error: 'Too many requests. Try again in a minute.' },
+  });
+}
 
 // Render provides PORT dynamically via environment variables; default to 5000 locally
 const PORT = Number(process.env.PORT) || 5000;
@@ -33,12 +43,15 @@ app.use(
         return callback(null, true);
       }
 
-      return callback(new Error(`CORS blocked request from origin: ${origin}`));
+      return callback(Object.assign(new Error('Origin denied'), {status: 403}));
     },
   })
 );
 
-app.use(express.json());
+app.use('/api', limit(90));
+app.use('/api/payments/create-order', limit(5));
+app.use('/api/payments/verify', limit(15));
+app.use(express.json({ limit: '4kb' }));
 
 // Root and health-check routes so Render detects an open HTTP port immediately
 app.get('/', (req, res) => {
@@ -72,13 +85,11 @@ app.use((req, res) => {
 
 // Centralized error handler so unhandled route errors return clean JSON
 app.use((err, req, res, next) => {
-  console.error('Unhandled server error:', err.message);
-  res.status(err.status || 500).json({
-    error: err.message || 'Internal server error.',
-  });
+  const status = [400, 403, 413, 415].includes(err.status) ? err.status : 500;
+  res.status(status).json({ error: status === 500 ? 'Service unavailable.' : 'Request rejected.' });
 });
 
-// Bind explicitly to 0.0.0.0 so Render's port scanner detects the listening socket
-app.listen(PORT, HOST, () => {
-  console.log(`BookMyShow Clone backend listening on http://${HOST}:${PORT}`);
-});
+if (require.main === module) {
+  app.listen(PORT, HOST, () => console.log(`Listening on ${HOST}:${PORT}`));
+}
+module.exports = app;

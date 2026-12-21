@@ -1,4 +1,4 @@
-import React, {useEffect, useState, useContext} from 'react';
+import React, {useEffect, useContext} from 'react';
 import {useParams} from 'react-router-dom';
 import MovielayoutHOC from '../layouts/Movie.layout.jsx';
 import { MovieContext } from '../Context/Movie.Context.jsx';
@@ -8,38 +8,28 @@ import PosterSlider from "../components/PosterSlider/PosterSlider.Component.jsx"
 import MovieHero from "../components/MovieHero/MovieHero.Component.jsx";
 import Cast from "../components/Cast/Cast.Component.jsx";
 import { NextArrow, PrevArrow } from '../components/HeroCarousel/Arrows.Component.jsx';
-import { fetchMovieData } from '../components/config.js';
+import { useMovieData } from '../components/useMovieData';
 
 const MoviePage = () => {
     const {id} = useParams();
     const {movie, setMovie} = useContext(MovieContext);
 
-    const [cast, setCast] = useState([]);
-    const [similarMovies, setSimilarMovies] = useState([]);
-    const [recommendedMovies, setRecommendedMovies] = useState([]); 
-
+    const path = /^[1-9][0-9]{0,9}$/.test(id) ? '/api/movies/' + id : null;
+    const details = useMovieData(path);
+    const credits = useMovieData(path && path + '/credits');
+    const similar = useMovieData(path && path + '/similar');
+    const recommended = useMovieData(path && path + '/recommendations');
     useEffect(() => {
-        // Fetch movie details, cast, similar movies, and recommendations for the selected movie ID
-        const loadMoviePageData = async () => {
-            try {
-                const [movieData, creditsData, similarData, recommendedData] = await Promise.all([
-                    fetchMovieData(`/api/movies/${id}`, `/movie/${id}`),
-                    fetchMovieData(`/api/movies/${id}/credits`, `/movie/${id}/credits`),
-                    fetchMovieData(`/api/movies/${id}/similar`, `/movie/${id}/similar`),
-                    fetchMovieData(`/api/movies/${id}/recommendations`, `/movie/${id}/recommendations`),
-                ]);
+        if (details.data) setMovie(details.data);
+    }, [details.data, setMovie]);
 
-                setMovie(movieData);
-                setCast(creditsData.cast || []);
-                setSimilarMovies(similarData.results || []);
-                setRecommendedMovies(recommendedData.results || []);
-            } catch (error) {
-                console.error('Error loading movie details:', error);
-            }
-        };
-
-        loadMoviePageData();
-    }, [id]);
+    if (!path) return <p role="alert">Invalid movie.</p>;
+    if (details.error) return <p role="alert">Could not load movie. <button onClick={details.retry}>Retry</button></p>;
+    if (!details.data || movie !== details.data) return <p role="status">Loading movie…</p>;
+    const cast = credits.data?.cast || [];
+    const similarMovies = similar.data?.results || [];
+    const recommendedMovies = recommended.data?.results || [];
+    const failed = [credits, similar, recommended].filter(section => section.error);
 
     const settingsCast = {
         infinite: false,
@@ -113,7 +103,8 @@ const MoviePage = () => {
 
     return (
         <>
-        <MovieHero/>
+        <MovieHero key={id}/>
+        {failed.length > 0 && <p role="alert">Some sections could not load. <button onClick={() => failed.forEach(section => section.retry())}>Retry</button></p>}
         <div className= "my-12 container px-4 lg-ml-20 lg: w-2/1">
             <div className= "flex flex-col items-start gap-3">
                 <h1 className= "text-gray-800 font-bold text-2xl">About the Movie</h1>
@@ -165,7 +156,7 @@ const MoviePage = () => {
                 <Slider {...settingsCast}>
                     {cast.map((castData) =>(
 
-                        <Cast image= {castData.profile_path}
+                        <Cast key={castData.credit_id} image= {castData.profile_path}
                               castName= {castData.original_name}
                               role= {castData.character}>
                         </Cast>

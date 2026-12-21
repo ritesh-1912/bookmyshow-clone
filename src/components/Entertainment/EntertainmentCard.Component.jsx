@@ -5,7 +5,7 @@ import { NextArrow, PrevArrow } from '../HeroCarousel/Arrows.Component.jsx';
 const EntertainmentCard = (props) => {
   return( <>
          <div className= "w-full h-30 px-2">
-          <img className= "w-full h-full rounded-lg" 
+          <img loading="lazy" decoding="async" className= "w-full h-full rounded-lg"
                src= {props.src} 
                alt= "Entertainment"/>
          </div>
@@ -28,7 +28,7 @@ const EntertainmentCardSlider = () => {
         "https://in.bmscdn.com/discovery-catalog/collections/tr:w-800,h-800:w-300/adventure-collection-202010140844.png",
       ];
 
-  const settings = {infinte: false, 
+  const settings = {infinite: false,
                     autoplay: false,
                     nextArrow:<NextArrow/>, 
                     prevArrow:<PrevArrow/>, 
@@ -45,7 +45,7 @@ const EntertainmentCardSlider = () => {
                         },
                       },
                       {
-                        breakpoints: 600,
+                        breakpoint: 600,
                         settings: {
                           slidesToShow: 3,
                           slidesToScroll: 1,
@@ -53,7 +53,7 @@ const EntertainmentCardSlider = () => {
                         },
                       },
                       {
-                        breakpoints: 480,
+                        breakpoint: 480,
                         settings: {
                           slidesToShow: 2,
                           slidesToScroll: 1,
